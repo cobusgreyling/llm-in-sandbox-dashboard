@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% set active_page = "gallery" %}
+
+{% block title %}Output Gallery - LLM-in-Sandbox{% endblock %}
+
+{% block extra_head %}
+<style>
+    .gallery-run {
+        margin-bottom: 24px;
+    }
+    .gallery-run-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        padding: 12px;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        transition: background 0.15s;
+    }
+    .gallery-run-header:hover { background: var(--bg-tertiary); }
+    .gallery-run-header h3 { font-size: 14px; margin: 0; }
+    .gallery-files {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+    }
+    .file-card {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        transition: border-color 0.15s;
+    }
+    .file-card:hover { border-color: var(--accent-blue); }
+    .file-preview {
+        width: 100%;
+        height: 160px;
+        background: var(--bg-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+    .file-preview img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+    .file-preview iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+        background: #fff;
+    }
+    .file-preview .file-icon {
+        font-size: 40px;
+        color: var(--text-muted);
+    }
+    .file-info {
+        padding: 10px 12px;
+    }
+    .file-name {
+        font-size: 13px;
+        font-weight: 500;
+        word-break: break-all;
+    }
+    .file-meta {
+        font-size: 11px;
+        color: var(--text-secondary);
+        margin-top: 4px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Output Gallery</h1>
+
+{% if gallery %}
+{% for run in gallery %}
+<div class="gallery-run">
+    <div class="gallery-run-header" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'grid' : 'none';">
+        <h3><a href="/trajectories/{{ run.run_id }}">{{ run.run_id }}</a></h3>
+        <span class="badge badge-blue">{{ run.files|length }} files</span>
+        <span class="truncate" style="font-size: 12px; color: var(--text-secondary);">{{ run.problem[:100] }}</span>
+    </div>
+    <div class="gallery-files">
+        {% for f in run.files %}
+        <div class="file-card">
+            <div class="file-preview">
+                {% if f.extension in ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'] %}
+                <img src="/api/files/{{ run.run_id }}/{{ f.name }}" alt="{{ f.name }}" loading="lazy">
+                {% elif f.extension in ['.html', '.htm'] %}
+                <iframe src="/api/files/{{ run.run_id }}/{{ f.name }}" loading="lazy" sandbox="allow-same-origin"></iframe>
+                {% else %}
+                <div class="file-icon">&#128196;</div>
+                {% endif %}
+            </div>
+            <div class="file-info">
+                <div class="file-name">
+                    <a href="/api/files/{{ run.run_id }}/{{ f.name }}" target="_blank">{{ f.name }}</a>
+                </div>
+                <div class="file-meta">
+                    {{ f.extension }} &middot; {{ (f.size / 1024)|round(1) }} KB
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <div class="icon">&#9733;</div>
+        <p>No output files found. Run an agent task to generate outputs.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% set active_page = "trajectories" %}
+
+{% block title %}Trajectories - LLM-in-Sandbox{% endblock %}
+
+{% block content %}
+<h1>Trajectories</h1>
+
+{% if trajectories %}
+<div class="card">
+    <table>
+        <thead>
+            <tr>
+                <th>Run ID</th>
+                <th>Problem Statement</th>
+                <th>Steps</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in trajectories %}
+            <tr>
+                <td><a href="/trajectories/{{ t.run_id }}">{{ t.run_id }}</a></td>
+                <td class="truncate">{{ t.problem_statement }}</td>
+                <td><span class="badge badge-blue">{{ t.step_count }}</span></td>
+                <td>
+                    <a href="/trajectories/{{ t.run_id }}" class="btn" style="padding: 4px 10px; font-size: 12px;">View</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <div class="icon">&#128269;</div>
+        <p>No trajectories found. Run an agent to generate trajectory data.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

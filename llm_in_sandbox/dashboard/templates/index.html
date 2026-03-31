@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set active_page = "index" %}
+
+{% block title %}Dashboard - LLM-in-Sandbox{% endblock %}
+
+{% block content %}
+<h1>Overview</h1>
+
+<div class="cards-row">
+    <div class="stat-card">
+        <div class="value">{{ total_trajectories }}</div>
+        <div class="label">Total Runs</div>
+    </div>
+    <div class="stat-card">
+        <div class="value">{{ containers|selectattr('status', 'equalto', 'running')|list|length }}</div>
+        <div class="label">Active Containers</div>
+    </div>
+    <div class="stat-card">
+        <div class="value">{{ active_runs|length }}</div>
+        <div class="label">Running Agents</div>
+    </div>
+    <div class="stat-card">
+        <div class="value">{{ containers|length }}</div>
+        <div class="label">Total Containers</div>
+    </div>
+</div>
+
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="margin-bottom: 0;">Recent Runs</h2>
+        <a href="/trajectories" class="btn">View All</a>
+    </div>
+    {% if trajectories %}
+    <table>
+        <thead>
+            <tr>
+                <th>Run ID</th>
+                <th>Problem Statement</th>
+                <th>Steps</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in trajectories %}
+            <tr>
+                <td><a href="/trajectories/{{ t.run_id }}">{{ t.run_id }}</a></td>
+                <td class="truncate">{{ t.problem_statement }}</td>
+                <td><span class="badge badge-blue">{{ t.step_count }}</span></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">&#128269;</div>
+        <p>No runs yet. <a href="/launch">Launch a task</a> to get started.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="cards-row">
+    <div class="card">
+        <h2>Quick Launch</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 12px;">Start a new agent task</p>
+        <a href="/launch" class="btn btn-primary">Launch Task</a>
+    </div>
+    <div class="card">
+        <h2>Live Monitor</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 12px;">Watch agent executions in real-time</p>
+        <a href="/live" class="btn">Open Monitor</a>
+    </div>
+</div>
+{% endblock %}

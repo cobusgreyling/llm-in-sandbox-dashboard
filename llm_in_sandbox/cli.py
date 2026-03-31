@@ -457,11 +457,34 @@ def run_agent_query(
         runtime.close()
 
 
+def launch_dashboard(
+    host: str = "0.0.0.0",
+    port: int = 8501,
+    output_dir: str = None,
+):
+    """
+    Launch the web-based Agent Observation & Monitoring Dashboard.
+
+    Args:
+        host: Host to bind to (default: 0.0.0.0)
+        port: Port to bind to (default: 8501)
+        output_dir: Root directory containing agent output runs (default: ./output)
+
+    Example:
+        llm-in-sandbox dashboard
+        llm-in-sandbox dashboard --port 9000
+        llm-in-sandbox dashboard --output_dir /path/to/runs
+    """
+    from .dashboard import start_dashboard
+    start_dashboard(host=host, port=port, output_dir=output_dir)
+
+
 def main():
     """Main entry point for CLI."""
     fire.Fire({
         "run": run_agent_query,
         "build": build_docker_image,
+        "dashboard": launch_dashboard,
     })
 
 

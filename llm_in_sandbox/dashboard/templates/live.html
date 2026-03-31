@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% set active_page = "live" %}
+
+{% block title %}Live Monitor - LLM-in-Sandbox{% endblock %}
+
+{% block extra_head %}
+<style>
+    .live-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    .live-feed {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg-secondary);
+        min-height: 400px;
+        max-height: 70vh;
+        overflow-y: auto;
+        padding: 16px;
+    }
+    .live-step {
+        margin-bottom: 16px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+        animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .live-step-header {
+        padding: 8px 12px;
+        background: var(--bg-tertiary);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .live-section {
+        padding: 8px 12px;
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+    }
+    .live-section-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 4px;
+    }
+    .label-thought { color: var(--accent-purple); }
+    .label-action { color: var(--accent-yellow); }
+    .label-observation { color: var(--accent-green); }
+    .label-reasoning { color: var(--accent-magenta); }
+    .done-banner {
+        padding: 16px;
+        text-align: center;
+        background: rgba(63, 185, 80, 0.1);
+        border: 1px solid rgba(63, 185, 80, 0.3);
+        border-radius: 6px;
+        color: var(--accent-green);
+        margin-top: 16px;
+    }
+    .error-banner {
+        padding: 16px;
+        text-align: center;
+        background: rgba(248, 81, 73, 0.1);
+        border: 1px solid rgba(248, 81, 73, 0.3);
+        border-radius: 6px;
+        color: var(--accent-red);
+        margin-top: 16px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="live-header">
+    <h1 style="margin-bottom: 0;">Live Monitor</h1>
+    <div class="connection-status" id="conn-status">
+        <span class="connection-dot" id="conn-dot"></span>
+        <span id="conn-text">Disconnected</span>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <div style="display: flex; gap: 12px; align-items: end;">
+        <div class="form-group" style="flex: 1; margin-bottom: 0;">
+            <label for="run-id-input">Run ID</label>
+            <input type="text" id="run-id-input" placeholder="Enter run_id to monitor (from Launch Task)">
+        </div>
+        <button class="btn btn-primary" onclick="connectToRun()">Connect</button>
+        <button class="btn btn-danger" onclick="disconnectFromRun()">Disconnect</button>
+    </div>
+    {% if active_runs %}
+    <div style="margin-top: 12px;">
+        <span style="font-size: 12px; color: var(--text-secondary);">Active runs:</span>
+        {% for rid in active_runs %}
+        <button class="btn" style="padding: 2px 8px; font-size: 12px; margin-left: 4px;" onclick="document.getElementById('run-id-input').value='{{ rid }}'; connectToRun();">{{ rid }}</button>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+<div class="live-feed" id="live-feed">
+    <div class="empty-state" id="empty-msg">
+        <div class="icon">&#9654;</div>
+        <p>Connect to a run to see live agent steps.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ws = null;
+let autoScroll = true;
+
+function connectToRun() {
+    const runId = document.getElementById('run-id-input').value.trim();
+    if (!runId) return;
+
+    if (ws) ws.close();
+
+    document.getElementById('live-feed').innerHTML = '';
+    document.getElementById('conn-dot').classList.remove('connected');
+    document.getElementById('conn-text').textContent = 'Connecting...';
+
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws/live/${runId}`);
+
+    ws.onopen = () => {
+        document.getElementById('conn-dot').classList.add('connected');
+        document.getElementById('conn-text').textContent = `Connected: ${runId}`;
+    };
+
+    ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        const feed = document.getElementById('live-feed');
+
+        if (data.type === 'step') {
+            const step = data.step;
+            const num = data.step_number;
+            const el = document.createElement('div');
+            el.className = 'live-step';
+
+            let html = `<div class="live-step-header">
+                <span class="badge badge-blue">Step ${num}</span>`;
+            if (step.action && step.action.function_name) {
+                html += `<span class="badge badge-yellow">${step.action.function_name}</span>`;
+            }
+            if (step.metadata && step.metadata.exec_time) {
+                html += `<span style="color:var(--text-muted);font-size:12px;">${step.metadata.exec_time.toFixed(1)}s</span>`;
+            }
+            html += '</div>';
+
+            if (step.reasoning_content) {
+                html += `<div class="live-section"><div class="live-section-label label-reasoning">Reasoning</div><pre>${escapeHtml(step.reasoning_content)}</pre></div>`;
+            }
+            if (step.thought) {
+                html += `<div class="live-section"><div class="live-section-label label-thought">Thought</div><pre>${escapeHtml(step.thought)}</pre></div>`;
+            }
+            if (step.action && step.action.parameters) {
+                html += `<div class="live-section"><div class="live-section-label label-action">Action: ${step.action.function_name || ''}</div><pre>${escapeHtml(JSON.stringify(step.action.parameters, null, 2))}</pre></div>`;
+            }
+            if (step.observation) {
+                const obs = step.observation.length > 1000 ? step.observation.substring(0, 1000) + '...' : step.observation;
+                html += `<div class="live-section"><div class="live-section-label label-observation">Observation</div><pre>${escapeHtml(obs)}</pre></div>`;
+            }
+
+            el.innerHTML = html;
+            feed.appendChild(el);
+            if (autoScroll) feed.scrollTop = feed.scrollHeight;
+        }
+        else if (data.type === 'done') {
+            const el = document.createElement('div');
+            el.className = 'done-banner';
+            el.textContent = 'Agent run completed.';
+            feed.appendChild(el);
+            document.getElementById('conn-dot').classList.remove('connected');
+            document.getElementById('conn-text').textContent = 'Completed';
+        }
+        else if (data.type === 'error') {
+            const el = document.createElement('div');
+            el.className = 'error-banner';
+            el.textContent = 'Error: ' + data.message;
+            feed.appendChild(el);
+        }
+    };
+
+    ws.onclose = () => {
+        document.getElementById('conn-dot').classList.remove('connected');
+        const txt = document.getElementById('conn-text');
+        if (txt.textContent === `Connected: ${runId}`) {
+            txt.textContent = 'Disconnected';
+        }
+    };
+}
+
+function disconnectFromRun() {
+    if (ws) { ws.close(); ws = null; }
+    document.getElementById('conn-dot').classList.remove('connected');
+    document.getElementById('conn-text').textContent = 'Disconnected';
+}
+
+function escapeHtml(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% set active_page = "launch" %}
+
+{% block title %}Launch Task - LLM-in-Sandbox{% endblock %}
+
+{% block content %}
+<h1>Launch Task</h1>
+
+<div class="card">
+    <form id="launch-form" onsubmit="return launchTask(event)">
+        <div class="form-group">
+            <label for="query">Task Description *</label>
+            <textarea id="query" name="query" rows="4" placeholder="Describe the task for the agent..." required></textarea>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <div class="form-group">
+                <label for="llm_name">LLM Model *</label>
+                <input type="text" id="llm_name" name="llm_name" placeholder="e.g. openai/gpt-4o, anthropic/claude-sonnet-4-20250514" required>
+            </div>
+            <div class="form-group">
+                <label for="llm_base_url">LLM Base URL</label>
+                <input type="text" id="llm_base_url" name="llm_base_url" placeholder="e.g. https://api.openai.com/v1">
+            </div>
+            <div class="form-group">
+                <label for="api_key">API Key</label>
+                <input type="password" id="api_key" name="api_key" placeholder="sk-...">
+            </div>
+            <div class="form-group">
+                <label for="docker_image">Docker Image</label>
+                <input type="text" id="docker_image" name="docker_image" value="cdx123/llm-in-sandbox:v0.1">
+            </div>
+            <div class="form-group">
+                <label for="max_steps">Max Steps</label>
+                <input type="number" id="max_steps" name="max_steps" value="100" min="1" max="500">
+            </div>
+            <div class="form-group">
+                <label for="temperature">Temperature</label>
+                <input type="number" id="temperature" name="temperature" value="1.0" step="0.1" min="0" max="2">
+            </div>
+            <div class="form-group">
+                <label for="max_token_limit">Max Token Limit</label>
+                <input type="number" id="max_token_limit" name="max_token_limit" value="64000">
+            </div>
+            <div class="form-group">
+                <label for="input_dir">Input Directory (local path)</label>
+                <input type="text" id="input_dir" name="input_dir" placeholder="/path/to/input/files">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="prompt_config">Prompt Config (yaml path)</label>
+            <input type="text" id="prompt_config" name="prompt_config" placeholder="Optional: path to custom prompt_config.yaml">
+        </div>
+
+        <div style="display: flex; gap: 12px; margin-top: 8px;">
+            <button type="submit" class="btn btn-primary" id="launch-btn">Launch Agent</button>
+            <span id="launch-status" style="align-self: center; font-size: 13px; color: var(--text-secondary);"></span>
+        </div>
+    </form>
+</div>
+
+<div class="card" id="result-card" style="display: none;">
+    <h2>Agent Launched</h2>
+    <p style="margin-bottom: 12px;">Run ID: <strong id="result-run-id"></strong></p>
+    <a id="live-link" href="#" class="btn btn-primary">Open Live Monitor</a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function launchTask(e) {
+    e.preventDefault();
+    const btn = document.getElementById('launch-btn');
+    const status = document.getElementById('launch-status');
+    btn.disabled = true;
+    status.textContent = 'Launching...';
+
+    const form = document.getElementById('launch-form');
+    const body = {};
+    const fields = ['query', 'llm_name', 'llm_base_url', 'api_key', 'docker_image',
+                     'max_steps', 'temperature', 'max_token_limit', 'input_dir', 'prompt_config'];
+    fields.forEach(f => {
+        const v = form.elements[f].value.trim();
+        if (v) body[f] = v;
+    });
+
+    try {
+        const resp = await fetch('/api/launch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+            status.textContent = '';
+            document.getElementById('result-card').style.display = 'block';
+            document.getElementById('result-run-id').textContent = data.run_id;
+            document.getElementById('live-link').href = `/live?run=${data.run_id}`;
+        } else {
+            status.textContent = 'Error: ' + (data.error || 'Unknown error');
+            status.style.color = 'var(--accent-red)';
+        }
+    } catch (err) {
+        status.textContent = 'Error: ' + err.message;
+        status.style.color = 'var(--accent-red)';
+    }
+    btn.disabled = false;
+    return false;
+}
+</script>
+{% endblock %}

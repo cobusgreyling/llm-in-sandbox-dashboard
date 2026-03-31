@@ -265,6 +265,8 @@ class Agent:
         max_token_limit: int = 65536,
         max_tokens_per_call: int = 65536,
         temperature: float = 0,
+        on_step=None,
+        cancel_event=None,
     ) -> Trajectory:
         """
         Run the agent on the task.
@@ -326,6 +328,11 @@ class Agent:
         step_count = 0
         
         while not done and step_count < max_steps:
+            # Check for cancellation
+            if cancel_event and cancel_event.is_set():
+                self.logger.info("Agent run cancelled by user")
+                break
+
             # Pretty step header
             console.print()
             console.rule(f"[bold blue]Step {step_count + 1}/{max_steps}[/bold blue]", style="blue")
@@ -421,7 +428,14 @@ class Agent:
                 metadata={"step": step_count + 1, "exec_time": exec_time},
             )
             self.trajectory_steps.append(step_record)
-            
+
+            # Invoke on_step callback for live monitoring
+            if on_step:
+                try:
+                    on_step(step_record, step_count + 1)
+                except Exception as cb_err:
+                    self.logger.warning(f"on_step callback error: {cb_err}")
+
             # Update history with original assistant message (preserves reasoning_content etc.)
             assistant_msg = response.choices[0].message
             if hasattr(assistant_msg, 'model_dump'):

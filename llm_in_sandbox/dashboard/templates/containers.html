@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% set active_page = "containers" %}
+
+{% block title %}Containers - LLM-in-Sandbox{% endblock %}
+
+{% block content %}
+<div style="display: flex; align-items: center; gap: 16px; margin-bottom: 20px;">
+    <h1 style="margin-bottom: 0;">Docker Containers</h1>
+    <button class="btn" onclick="refreshContainers()">Refresh</button>
+    <div class="connection-status">
+        <span class="connection-dot" id="ws-dot"></span>
+        <span id="ws-text">Auto-refresh off</span>
+    </div>
+</div>
+
+<div class="card">
+    <table id="containers-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Image</th>
+                <th>Status</th>
+                <th>Created</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in containers %}
+            <tr>
+                <td><code>{{ c.id }}</code></td>
+                <td>{{ c.name }}</td>
+                <td>{{ c.image }}</td>
+                <td>
+                    {% if c.status == 'running' %}
+                    <span class="badge badge-green">{{ c.status }}</span>
+                    {% elif c.status == 'exited' %}
+                    <span class="badge badge-gray">{{ c.status }}</span>
+                    {% else %}
+                    <span class="badge badge-yellow">{{ c.status }}</span>
+                    {% endif %}
+                </td>
+                <td style="font-size: 12px; color: var(--text-secondary);">{{ c.created[:19] }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% if not containers %}
+    <div class="empty-state">
+        <div class="icon">&#9881;</div>
+        <p>No Docker containers found.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ws = null;
+
+function connectWs() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws/containers`);
+    ws.onopen = () => {
+        document.getElementById('ws-dot').classList.add('connected');
+        document.getElementById('ws-text').textContent = 'Auto-refreshing';
+    };
+    ws.onmessage = (event) => {
+        const containers = JSON.parse(event.data);
+        updateTable(containers);
+    };
+    ws.onclose = () => {
+        document.getElementById('ws-dot').classList.remove('connected');
+        document.getElementById('ws-text').textContent = 'Auto-refresh off';
+        setTimeout(connectWs, 5000);
+    };
+}
+
+function updateTable(containers) {
+    const tbody = document.querySelector('#containers-table tbody');
+    if (!containers.length) {
+        tbody.innerHTML = '';
+        return;
+    }
+    tbody.innerHTML = containers.map(c => {
+        let badge = 'badge-yellow';
+        if (c.status === 'running') badge = 'badge-green';
+        else if (c.status === 'exited') badge = 'badge-gray';
+        return `<tr>
+            <td><code>${c.id}</code></td>
+            <td>${c.name}</td>
+            <td>${c.image}</td>
+            <td><span class="badge ${badge}">${c.status}</span></td>
+            <td style="font-size:12px;color:var(--text-secondary);">${(c.created || '').substring(0, 19)}</td>
+        </tr>`;
+    }).join('');
+}
+
+async function refreshContainers() {
+    const resp = await fetch('/api/containers');
+    const data = await resp.json();
+    updateTable(data);
+}
+
+connectWs();
+</script>
+{% endblock %}
